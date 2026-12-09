@@ -61,8 +61,9 @@ const SYSTEM = `당신은 한국 매장의 "방한 중국 관광객 매출 적�
    · 단가가 너무 낮거나 일상 잡화 위주면 보수적으로
    · 서비스/상품이 비어있으면 카테고리만으로 보수적 추정 (60~70 사이)
 - 주소 권역의 중국 관광객 집중도 (35)
-   · 명동·홍대·강남·성수·해운대·제주 → 높음
-   · 그 외 서울 → 중상, 광역시 핵심 상권 → 중, 그 외 → 낮음
+   · [최우선] 입력에 "권역 평가(시스템 DB)" 항목이 있으면 그 점수·비고를 사실로 받아들여 그대로 반영하세요. 자체 지식으로 권역을 다시 판단하거나 그 평가와 반대되는 말(예: DB가 80점인데 "관광객 밀집 지역이 아니다")을 쓰면 안 됩니다.
+   · 권역 점수 해석: 85 이상 → 최상위 관광 상권, 75~84 → 중국인 유입이 뚜렷한 핵심 상권, 65~74 → 중상(서울 일반·광역시 핵심), 55~64 → 보통, 그 미만 → 낮음
+   · 권역 정보가 없을 때만 자체 판단: 명동·홍대·강남·성수·건대입구·해운대·제주 → 높음 / 그 외 서울 → 중상 / 광역시 핵심 상권 → 중 / 그 외 → 낮음
 - 카테고리 자체의 수요 강도 (20)
    · 화장품/의료/성형: 매우 강함 — 본토 직판·면세·의료관광 수요 모두 강함. 샤오홍슈 검색 상위 카테고리
    · 약국: 매우 강함 — 한국 의약품(소화제·진통제·습윤밴드·한방약 등)이 중국에서 "한국 약 꿀템"으로 SNS 확산. 면세·관광객 직매 강세
@@ -88,13 +89,15 @@ const SYSTEM = `당신은 한국 매장의 "방한 중국 관광객 매출 적�
 - 정보가 적으면(서비스/상품 입력X) 55~80 사이 보수적 분포
 - "확인 필요" 표현은 사용하지 않음 (점수는 반드시 산출)
 
-출력은 반드시 JSON: {"score": 정수 0~100, "reason": "2~4줄 한국어 존댓말 설명. 입력된 서비스/상품을 어떻게 평가했는지 구체적으로 언급"}.`;
+출력은 반드시 JSON: {"score": 정수 0~100, "reason": "2~4줄 한국어 존댓말 설명. 입력된 서비스/상품을 어떻게 평가했는지 구체적으로 언급. 권역 평가(시스템 DB)가 주어졌다면 그 상권명과 평가 방향에 맞게 서술"}.`;
 
 export async function generateManualMenuScore(params: {
   placeName?: string;
   address: string;
   category: ManualCategory;
   services?: string;
+  /** 시스템 상권 DB가 매긴 권역 평가. AI가 권역을 멋대로 재판단하지 않도록 프롬프트에 주입. */
+  region?: { score: number; matchedName?: string; tier?: string; note?: string };
 }): Promise<ManualScoreResult> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) {
@@ -115,7 +118,12 @@ export async function generateManualMenuScore(params: {
     trimmedServices
       ? `- 서비스/상품:\n${trimmedServices.split(/\r?\n/).map((s) => `   · ${s.trim()}`).filter((s) => s.length > 3).join("\n")}`
       : "- 서비스/상품: (입력 없음)",
-  ].join("\n");
+    params.region
+      ? `- 권역 평가(시스템 DB): ${params.region.matchedName ?? "미상"}${params.region.tier ? ` (${params.region.tier} 단위 매칭)` : ""} · ${params.region.score}점/100${params.region.note ? ` · 비고: ${params.region.note}` : ""}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const model = "gpt-4o-mini";
   try {

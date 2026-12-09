@@ -146,11 +146,22 @@ export async function POST(req: Request) {
           .map((s) => s.trim())
           .filter((s) => s.length > 0)
       : [];
+    // 권역 점수를 먼저 뽑아 AI에 넘긴다 (AI가 상권을 멋대로 재판단해 요약과 모순되는 것 방지)
+    const preRegion = analyzeStore(m.address.trim(), m.address.trim(), []).details.region;
     const ai = await generateManualMenuScore({
       placeName: m.placeName?.trim() || undefined,
       address: m.address.trim(),
       category: m.category,
       services: servicesText || undefined,
+      region:
+        preRegion.match.tier === "폴백"
+          ? undefined
+          : {
+              score: preRegion.score,
+              matchedName: preRegion.match.matchedName,
+              tier: preRegion.match.tier,
+              note: preRegion.match.비고,
+            },
     });
     manualScoreNote = ai.reason;
     place = {
